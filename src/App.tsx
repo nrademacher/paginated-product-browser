@@ -1,40 +1,25 @@
 import { useProducts } from "./hooks/useProducts"
-import { useEffect, useRef } from "react"
+import { useEffect } from "react"
 import { ProductList } from "./components/ProductList"
 import "./App.css"
 
-const SKIP_INCREMENT = 10
-
 function App() {
   const { fetchData, data, isLoading, isError, total } = useProducts()
-  const hasFetchedInitialData = useRef(false)
-
   useEffect(() => {
-    if (hasFetchedInitialData.current) {
-      return
-    }
-    hasFetchedInitialData.current = true
-    fetchData(0).catch(() => {
-      // Handle error silently for initial load
-      console.error("Initial fetch failed")
-    })
+    void fetchData()
   }, [fetchData])
 
-  async function handleLoadMore() {
-    await fetchData(SKIP_INCREMENT)
-  }
-
-  // Disable button if loading or all products loaded. Enable on error to allow retry.
-  const isLoadMoreDisabled = !isError && (isLoading || data.length >= total)
+  const hasReachedEnd = total !== null && data.length >= total
+  const isLoadMoreDisabled = isLoading || hasReachedEnd
 
   return (
     <main className="container">
       <h1>Products</h1>
-      {data !== undefined ? <ProductList products={data} /> : null}
-      {isLoading && <p className="loading">Loading...</p>}
-      {isError && !isLoading && <p className="error">Something went wrong.</p>}
-      <button className="load-more-button" onClick={handleLoadMore} disabled={isLoadMoreDisabled}>
-        {isError ? "Retry" : "Load More"}
+      <ProductList products={data} />
+      {isLoading && <p className="loading" role="status">Loading...</p>}
+      {isError && <p className="error" role="alert">Something went wrong.</p>}
+      <button className="load-more-button" onClick={fetchData} disabled={isLoadMoreDisabled}>
+        {isLoading ? "Loading..." : isError ? "Retry" : hasReachedEnd ? "All products loaded" : "Load More"}
       </button>
     </main>
   )

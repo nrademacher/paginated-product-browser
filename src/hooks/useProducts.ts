@@ -7,9 +7,9 @@ type ProductsResponse = {
 }
 
 type UseProductsReturn = {
-  fetchData: (skip: number) => Promise<void>
+  fetchData: () => Promise<void>
   data: Product[]
-  total: number
+  total: number | null
   isError: boolean
   isLoading: boolean
 }
@@ -18,27 +18,32 @@ export function useProducts(): UseProductsReturn {
   const [products, setProducts] = useState<Product[]>([])
   const [isError, setIsError] = useState(false)
   const [isLoading, setIsLoading] = useState(false)
-  const skip = useRef(0)
-  const total = useRef(0)
+  const nextSkip = useRef(0)
+  const total = useRef<number | null>(null)
+  const inFlight = useRef(false)
 
-  const fetchData = useCallback(async (skipIncrement: number) => {
+  const fetchData = useCallback(async () => {
+    // A ref guards calls made before React has rendered the loading state.
+    if (inFlight.current || (total.current !== null && nextSkip.current >= total.current)) {
+      return
+    }
+    inFlight.current = true
     setIsError(false)
     setIsLoading(true)
     try {
-      const response = await fetch(`https://dummyjson.com/products?limit=10&skip=${skip.current + skipIncrement}`)
+      const response = await fetch(`https://dummyjson.com/products?limit=10&skip=${nextSkip.current}`)
       if (!response.ok) {
-        setIsError(true)
-        setIsLoading(false)
-        return
+        throw new Error(`Request failed: ${response.status}`)
       }
       const data = (await response.json()) as ProductsResponse
       total.current = data.total
-      skip.current += skipIncrement
+      // Failed requests leave the offset unchanged, including the first page.
+      nextSkip.current += data.products.length
       setProducts((prevProducts) => [...prevProducts, ...data.products])
-    } catch (error) {
-      console.error("Failed to fetch products:", error)
+    } catch {
       setIsError(true)
     } finally {
+      inFlight.current = false
       setIsLoading(false)
     }
   }, [])
